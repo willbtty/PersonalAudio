@@ -64,7 +64,7 @@ struct DownloadsView: View {
                     } header: {
                         Text("Downloaded")
                     } footer: {
-                        Text("\(model.downloads.sortedBooks.count) books · \(TimeFormat.bytes(model.downloads.totalBytes))")
+                        Text("\(model.downloads.sortedBooks.count) \(model.downloads.sortedBooks.count == 1 ? "book" : "books") · \(TimeFormat.bytes(model.downloads.totalBytes))")
                     }
                 }
             }
