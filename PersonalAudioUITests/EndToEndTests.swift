@@ -22,24 +22,7 @@ final class EndToEndTests: XCTestCase {
         XCTAssertTrue(primary.waitForExistence(timeout: 30), "Onboarding did not appear")
         snapshot("01-onboarding", app)
 
-        primary.tap()
-        primary.typeText(Self.deadPrimary)
-        let backup = app.textFields["onboarding.backup"]
-        backup.tap()
-        backup.typeText(Self.mockServer)
-        let username = app.textFields["onboarding.username"]
-        username.tap()
-        username.typeText("demo")
-        let password = app.secureTextFields["onboarding.password"]
-        password.tap()
-        password.typeText("demo")
-        snapshot("02-onboarding-filled", app)
-
-        let signIn = app.buttons["onboarding.signIn"]
-        if !signIn.isHittable {
-            app.swipeUp()
-        }
-        signIn.tap()
+        signIn(app, primary: Self.deadPrimary, backup: Self.mockServer, screenshot: true)
 
         // Home (reached through the backup address)
         XCTAssertTrue(app.staticTexts["Continue Listening"].waitForExistence(timeout: 45), "Home shelves did not load")
@@ -98,6 +81,56 @@ final class EndToEndTests: XCTestCase {
         app.staticTexts["Books"].firstMatch.tap()
         sleep(2)
         snapshot("10-books-grid", app)
+    }
+
+    /// Downloads a book and checks it shows up in the Downloads tab.
+    @MainActor
+    func testDownloadBook() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTesting"]
+        app.launch()
+        XCTAssertTrue(app.textFields["onboarding.primary"].waitForExistence(timeout: 30))
+        signIn(app, primary: Self.mockServer, backup: nil, screenshot: false)
+        XCTAssertTrue(app.staticTexts["Continue Listening"].waitForExistence(timeout: 45))
+
+        let book = app.buttons["shelf.recently-added.li_2"].firstMatch
+        XCTAssertTrue(book.waitForExistence(timeout: 10))
+        book.tap()
+        let download = app.buttons["item.download"]
+        XCTAssertTrue(download.waitForExistence(timeout: 15))
+        download.tap()
+        let done = NSPredicate(format: "label == 'Downloaded'")
+        expectation(for: done, evaluatedWith: download)
+        waitForExpectations(timeout: 90)
+        snapshot("11-downloaded-detail", app)
+
+        app.buttons["Downloads"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Salt and Starlight"].firstMatch.waitForExistence(timeout: 10))
+        sleep(1)
+        snapshot("12-downloads", app)
+    }
+
+    @MainActor
+    private func signIn(_ app: XCUIApplication, primary: String, backup: String?, screenshot: Bool) {
+        let primaryField = app.textFields["onboarding.primary"]
+        primaryField.tap()
+        primaryField.typeText(primary)
+        if let backup {
+            let backupField = app.textFields["onboarding.backup"]
+            backupField.tap()
+            backupField.typeText(backup)
+        }
+        let username = app.textFields["onboarding.username"]
+        username.tap()
+        username.typeText("demo")
+        let password = app.secureTextFields["onboarding.password"]
+        password.tap()
+        password.typeText("demo")
+        if screenshot {
+            snapshot("02-onboarding-filled", app)
+        }
+        // Return on the password field submits the form.
+        password.typeText("\n")
     }
 
     @MainActor

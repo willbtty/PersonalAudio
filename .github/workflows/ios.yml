@@ -167,6 +167,20 @@ jobs:
           cp mock-server.log screenshots/ || true
           ls -la screenshots
 
+      - name: Print screenshots to log
+        if: always()
+        run: |
+          mkdir -p small
+          for f in screenshots/*.png; do
+            [ -e "$f" ] || continue
+            name=$(basename "$f" .png)
+            sips -s format jpeg -s formatOptions 55 --resampleWidth 430 "$f" --out "small/$name.jpg" >/dev/null 2>&1 || continue
+            echo "=====BEGIN-SCREENSHOT $name====="
+            base64 -i "small/$name.jpg" | fold -w 120
+            echo "=====END-SCREENSHOT $name====="
+          done
+          cat screenshots/manifest.json 2>/dev/null || true
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
