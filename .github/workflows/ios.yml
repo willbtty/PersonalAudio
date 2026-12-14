@@ -63,15 +63,32 @@ jobs:
             -project PersonalAudio.xcodeproj \
             -scheme PersonalAudio \
             -destination "id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "error:|✘|✔|Test .*(passed|failed)|TEST" || true
           grep -q "TEST SUCCEEDED" test.log
 
       - name: Report errors as annotations
         if: failure()
         run: |
+          if [ -d TestResults.xcresult ]; then
+            xcrun xcresulttool get test-results tests --path TestResults.xcresult --format json > test-results.json || true
+          fi
           python3 - <<'PY'
-          import os, re
+          import json, os, re
           lines = []
+          if os.path.exists("test-results.json"):
+              def walk(node, path):
+                  name = node.get("name", "")
+                  if node.get("nodeType") == "Failure Message":
+                      lines.append(f"{path}: {name}"[:600])
+                  for child in node.get("children", []) or []:
+                      walk(child, name if node.get("nodeType") == "Test Case" else path)
+              try:
+                  data = json.load(open("test-results.json"))
+                  for node in data.get("testNodes", []):
+                      walk(node, "")
+              except Exception as exc:
+                  lines.append(f"could not parse xcresult: {exc}")
           for name in ("build.log", "test.log"):
               if not os.path.exists(name):
                   continue

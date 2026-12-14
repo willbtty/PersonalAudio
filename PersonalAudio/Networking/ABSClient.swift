@@ -187,7 +187,7 @@ final class ABSClient {
             authenticationLost()
             throw ABSError.unauthorized
         }
-        let task = Task { () throws -> AuthTokens in
+        let task = Task { () async throws -> AuthTokens in
             let response = try await self.send(API.refresh(refreshToken: refreshToken))
             guard var newTokens = AuthTokens(user: response.user) else {
                 throw ABSError.unauthorized

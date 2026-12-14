@@ -83,7 +83,9 @@ struct SleepTimerTests {
         let timer = SleepTimer()
         timer.start(minutes: 5)
         timer.extend(minutes: 10)
-        #expect(timer.remaining == 15 * 60)
+        let remaining = try? #require(timer.remaining)
+        #expect(remaining == TimeInterval(900))
+        #expect(timer.mode == .countdown(remaining: 900))
     }
 }
 

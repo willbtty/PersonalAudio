@@ -36,6 +36,8 @@ final class PlayerController {
     let sleepTimer = SleepTimer()
 
     var hasItem: Bool { item != nil }
+    /// Loading a session or waiting for the stream to start: show a spinner.
+    var isBusy: Bool { isLoading || isAwaitingStart }
     var isLocalPlayback: Bool {
         if case .local = source { return true }
         return false
@@ -100,6 +102,11 @@ final class PlayerController {
     @ObservationIgnored private var isRecovering = false
     @ObservationIgnored private var resumeAfterInterruption = false
     @ObservationIgnored private var pendingSeekSync: Task<Void, Never>?
+    /// Offset to seek to once the first item of a rebuilt queue is ready to play.
+    @ObservationIgnored private var pendingInitialSeek: (item: ObjectIdentifier, offset: Double)?
+    @ObservationIgnored private var isSeeking = false
+    /// True while a rebuilt queue waits for its first file to load and seek before playing.
+    private(set) var isAwaitingStart = false
 
     static let supportedMimeTypes = [
         "audio/mpeg", "audio/mp4", "audio/aac", "audio/flac", "audio/wav", "audio/x-aiff", "audio/x-caf",
@@ -239,10 +246,14 @@ final class PlayerController {
     // MARK: Transport
 
     func togglePlayPause() {
-        if isPlaying { pause() } else { resume() }
+        if isPlaying || isAwaitingStart { pause() } else { resume() }
     }
 
     func pause() {
+        if isAwaitingStart {
+            isAwaitingStart = false
+            pausedAt = Date()
+        }
         player.pause()
     }
 
@@ -250,6 +261,10 @@ final class PlayerController {
         guard let item else { return }
         guard source != nil else {
             Task { await self.play(item, from: currentTime) }
+            return
+        }
+        if pendingInitialSeek != nil {
+            isAwaitingStart = true
             return
         }
         if let pausedAt {
@@ -267,7 +282,12 @@ final class PlayerController {
         }
         configureAudioSession()
         player.volume = 1
-        player.play()
+        if player.items().isEmpty {
+            // Finished (or never loaded): start again from the current position or the top.
+            rebuildQueue(at: currentTime >= duration - 1 ? 0 : currentTime, play: true)
+        } else {
+            player.play()
+        }
         pausedAt = nil
     }
 
@@ -310,12 +330,20 @@ final class PlayerController {
         currentTime = clamped
         guard source != nil else { return }
         let position = timeline.position(at: clamped)
-        if position.trackIndex == currentTrackIndex, player.currentItem != nil {
-            player.seek(
-                to: CMTime(seconds: position.offset, preferredTimescale: 1000),
-                toleranceBefore: .zero,
-                toleranceAfter: .zero
-            )
+        if position.trackIndex == currentTrackIndex, let current = player.currentItem {
+            if let pending = pendingInitialSeek, pending.item == ObjectIdentifier(current) {
+                // Not ready yet: just change where it will start.
+                pendingInitialSeek = (pending.item, position.offset)
+            } else {
+                isSeeking = true
+                player.seek(
+                    to: CMTime(seconds: position.offset, preferredTimescale: 1000),
+                    toleranceBefore: .zero,
+                    toleranceAfter: .zero
+                ) { @Sendable [weak self] _ in
+                    Task { @MainActor [weak self] in self?.isSeeking = false }
+                }
+            }
         } else {
             rebuildQueue(at: clamped, play: isPlaying)
         }
@@ -400,23 +428,23 @@ final class PlayerController {
             errorMessage = "This book has no playable audio."
             return
         }
+        pendingInitialSeek = position.offset > 0.25 ? (ObjectIdentifier(first), position.offset) : nil
         player.insert(first, after: nil)
         appendUpcomingItems()
-        if position.offset > 0.25 {
-            player.seek(
-                to: CMTime(seconds: position.offset, preferredTimescale: 1000),
-                toleranceBefore: .zero,
-                toleranceAfter: .zero
-            )
-        }
         lastChapterIndex = currentChapterIndex
-        if play {
+        if pendingInitialSeek != nil {
+            // Start playing only after the seek, so the first second of the file never plays.
+            isAwaitingStart = play
+        } else if play {
             player.play()
         }
         updateNowPlaying()
     }
 
     private func tearDownQueue() {
+        pendingInitialSeek = nil
+        isAwaitingStart = false
+        isSeeking = false
         player.removeAllItems()
         playerItemTracks.removeAll()
         itemStatusObservations.values.forEach { $0.invalidate() }
@@ -448,11 +476,19 @@ final class PlayerController {
         playerItem.audioTimePitchAlgorithm = .timeDomain
         let id = ObjectIdentifier(playerItem)
         playerItemTracks[id] = trackIndex
-        itemStatusObservations[id] = playerItem.observe(\.status, options: [.new]) { @Sendable [weak self] observed, _ in
-            guard observed.status == .failed else { return }
-            let message = observed.error?.localizedDescription
-            Task { @MainActor [weak self] in
-                self?.handlePlaybackFailure(message: message)
+        itemStatusObservations[id] = playerItem.observe(\.status, options: [.initial, .new]) { @Sendable [weak self] observed, _ in
+            switch observed.status {
+            case .failed:
+                let message = observed.error?.localizedDescription
+                Task { @MainActor [weak self] in
+                    self?.handlePlaybackFailure(message: message)
+                }
+            case .readyToPlay:
+                Task { @MainActor [weak self] in
+                    self?.playerItemBecameReady(id)
+                }
+            default:
+                break
             }
         }
         return playerItem
@@ -573,6 +609,27 @@ final class PlayerController {
         appendUpcomingItems()
     }
 
+    private func playerItemBecameReady(_ id: ObjectIdentifier) {
+        guard let pending = pendingInitialSeek, pending.item == id,
+              let current = player.currentItem, ObjectIdentifier(current) == id else { return }
+        pendingInitialSeek = nil
+        isSeeking = true
+        current.seek(
+            to: CMTime(seconds: pending.offset, preferredTimescale: 1000),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        ) { @Sendable [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isSeeking = false
+                if self.isAwaitingStart {
+                    self.isAwaitingStart = false
+                    self.player.play()
+                }
+            }
+        }
+    }
+
     private func playerItemDidFinish(_ id: ObjectIdentifier) {
         guard let index = playerItemTracks[id], index == tracks.count - 1 else { return }
         reachedEnd()
@@ -582,8 +639,10 @@ final class PlayerController {
         guard hasItem, source != nil, let current = player.currentItem,
               let index = playerItemTracks[ObjectIdentifier(current)] else { return }
         currentTrackIndex = index
-        let offset = itemSeconds.isFinite ? itemSeconds : 0
-        currentTime = min(timeline.time(trackIndex: index, offset: offset), duration)
+        if pendingInitialSeek == nil, !isSeeking {
+            let offset = itemSeconds.isFinite ? itemSeconds : 0
+            currentTime = min(timeline.time(trackIndex: index, offset: offset), duration)
+        }
 
         let now = Date()
         if isPlaying, !isBuffering, let lastTick {

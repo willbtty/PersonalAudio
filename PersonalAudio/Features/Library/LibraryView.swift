@@ -488,7 +488,7 @@ struct AuthorDetailView: View {
 
 struct CollectionsListView: View {
     @Environment(AppModel.self) private var model
-    @State private var collections: [Collection] = []
+    @State private var collections: [BookCollection] = []
     @State private var isLoading = true
 
     var body: some View {
@@ -527,7 +527,7 @@ struct CollectionsListView: View {
 }
 
 struct CollectionDetailView: View {
-    let collection: Collection
+    let collection: BookCollection
 
     var body: some View {
         List(collection.books ?? []) { item in

@@ -5,7 +5,7 @@ enum Route: Hashable {
     case item(LibraryItem)
     case series(SeriesRef)
     case author(AuthorRef)
-    case collection(Collection)
+    case collection(BookCollection)
     case allBooks
     case allSeries
     case allAuthors

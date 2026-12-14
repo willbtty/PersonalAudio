@@ -211,7 +211,7 @@ nonisolated enum API {
         Endpoint(path: "api/authors/\(id)", query: [URLQueryItem(name: "include", value: "items,series")])
     }
 
-    static func collections(libraryId: String) -> Endpoint<PagedResponse<Collection>> {
+    static func collections(libraryId: String) -> Endpoint<PagedResponse<BookCollection>> {
         Endpoint(path: "api/libraries/\(libraryId)/collections", query: [URLQueryItem(name: "minified", value: "1")])
     }
 
@@ -264,11 +264,11 @@ nonisolated enum API {
 
     // MARK: Bookmarks
 
-    static func createBookmark(itemId: String, time: Double, title: String) -> Endpoint<Bookmark> {
+    static func createBookmark(itemId: String, time: Double, title: String) -> Endpoint<EmptyResponse> {
         Endpoint(method: .post, path: "api/me/item/\(itemId)/bookmark", body: json(BookmarkPayload(time: time, title: title)))
     }
 
-    static func updateBookmark(itemId: String, time: Double, title: String) -> Endpoint<Bookmark> {
+    static func updateBookmark(itemId: String, time: Double, title: String) -> Endpoint<EmptyResponse> {
         Endpoint(method: .patch, path: "api/me/item/\(itemId)/bookmark", body: json(BookmarkPayload(time: time, title: title)))
     }
 

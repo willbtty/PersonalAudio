@@ -121,7 +121,6 @@ final class NowPlayingCenter {
             info[MPMediaItemPropertyArtwork] = artwork
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-        MPNowPlayingInfoCenter.default().playbackState = snapshot.isPlaying ? .playing : .paused
     }
 
     func setArtwork(_ image: UIImage?, itemId: String) {
@@ -140,7 +139,6 @@ final class NowPlayingCenter {
 
     func clear() {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        MPNowPlayingInfoCenter.default().playbackState = .stopped
         artwork = nil
         artworkItemId = nil
     }

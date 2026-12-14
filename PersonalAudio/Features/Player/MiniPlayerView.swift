@@ -29,7 +29,7 @@ struct MiniPlayerView: View {
                     player.togglePlayPause()
                 } label: {
                     Group {
-                        if player.isLoading || (player.isBuffering && player.isPlaying) {
+                        if player.isBusy || (player.isBuffering && player.isPlaying) {
                             ProgressView()
                         } else {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")

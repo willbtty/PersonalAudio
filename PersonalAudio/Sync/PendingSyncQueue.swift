@@ -80,8 +80,8 @@ final class PendingSyncQueue {
         persist()
     }
 
-    /// Sends everything in order. Stops at the first connectivity failure; drops operations the
-    /// server rejects outright (e.g. the item was deleted) so they can't block the queue forever.
+    /// Sends everything in order. Stops at the first connectivity or auth failure and tries again
+    /// on the next flush.
     func flush(using client: ABSClient) async {
         guard !isFlushing, !operations.isEmpty, client.isAuthenticated else { return }
         isFlushing = true
@@ -91,7 +91,11 @@ final class PendingSyncQueue {
             do {
                 try await send(operation, using: client)
                 removeFirst(matching: operation)
-            } catch ABSError.http(let status, _) where (400..<500).contains(status) && status != 401 {
+            } catch ABSError.http(let status, _) where status != 401 && status != 429 {
+                // The server answered but rejected it (item deleted, bookmark exists...):
+                // retrying won't help, so drop it rather than block everything behind it.
+                removeFirst(matching: operation)
+            } catch ABSError.decoding {
                 removeFirst(matching: operation)
             } catch {
                 return

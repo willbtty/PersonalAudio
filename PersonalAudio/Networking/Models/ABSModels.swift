@@ -394,7 +394,7 @@ nonisolated struct AuthorsResponse: Decodable, Sendable {
     var authors: [Author]
 }
 
-nonisolated struct Collection: Codable, Hashable, Sendable, Identifiable {
+nonisolated struct BookCollection: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var name: String
     var description: String?
