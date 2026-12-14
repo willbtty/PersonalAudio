@@ -26,7 +26,7 @@ struct OnboardingView: View {
                 }
 
                 Section {
-                    AddressField(title: "Server Address", placeholder: "https://abs.example.com", text: $primaryText, status: primaryStatus)
+                    AddressField(title: "Server Address", placeholder: "https://abs.example.com", text: $primaryText, status: primaryStatus, identifier: "onboarding.primary")
                         .focused($focus, equals: .primary)
                         .onSubmit { focus = .backup }
                 } header: {
@@ -36,7 +36,7 @@ struct OnboardingView: View {
                 }
 
                 Section {
-                    AddressField(title: "Backup Address", placeholder: "http://100.x.y.z:13378", text: $backupText, status: backupStatus)
+                    AddressField(title: "Backup Address", placeholder: "http://100.x.y.z:13378", text: $backupText, status: backupStatus, identifier: "onboarding.backup")
                         .focused($focus, equals: .backup)
                         .onSubmit { focus = .username }
                 } header: {
@@ -47,6 +47,7 @@ struct OnboardingView: View {
 
                 Section("Account") {
                     TextField("Username", text: $username)
+                        .accessibilityIdentifier("onboarding.username")
                         .textContentType(.username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -54,6 +55,7 @@ struct OnboardingView: View {
                         .submitLabel(.next)
                         .onSubmit { focus = .password }
                     SecureField("Password", text: $password)
+                        .accessibilityIdentifier("onboarding.password")
                         .textContentType(.password)
                         .focused($focus, equals: .password)
                         .submitLabel(.go)
@@ -97,6 +99,7 @@ struct OnboardingView: View {
                     .buttonStyle(.glassProminent)
                     .controlSize(.large)
                     .disabled(!canSignIn || isSigningIn)
+                    .accessibilityIdentifier("onboarding.signIn")
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                 }

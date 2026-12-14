@@ -41,6 +41,7 @@ struct SettingsView: View {
                     Text("Server")
                 } footer: {
                     Text(connectionSummary)
+                        .accessibilityIdentifier("settings.connectionSummary")
                 }
 
                 Section {

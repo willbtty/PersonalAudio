@@ -148,8 +148,10 @@ struct ItemDetailView: View {
             }
             .buttonStyle(.glassProminent)
             .controlSize(.large)
+            .accessibilityIdentifier("item.play")
 
             DownloadButton(item: item)
+                .accessibilityIdentifier("item.download")
         }
     }
 

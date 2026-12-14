@@ -75,6 +75,7 @@ struct NowPlayingView: View {
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
             .accessibilityLabel("Close")
+            .accessibilityIdentifier("nowPlaying.close")
 
             Spacer()
 
@@ -173,6 +174,7 @@ struct NowPlayingView: View {
 
             HStack {
                 Text(TimeFormat.clock(max(0, elapsed)))
+                    .accessibilityIdentifier("nowPlaying.elapsed")
                 Spacer()
                 if player.isBuffering && player.isPlaying {
                     ProgressView().controlSize(.mini)
@@ -277,6 +279,7 @@ struct NowPlayingView: View {
             }
             .frame(maxWidth: .infinity)
             .accessibilityLabel("Chapters and bookmarks")
+            .accessibilityIdentifier("nowPlaying.list")
         }
         .font(.title3)
         .foregroundStyle(.white)

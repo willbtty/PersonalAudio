@@ -6,11 +6,13 @@ struct AddressField: View {
     let placeholder: String
     @Binding var text: String
     var status: AddressStatus?
+    var identifier: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 TextField(title, text: $text, prompt: Text(placeholder))
+                    .accessibilityIdentifier(identifier ?? title)
                     .keyboardType(.URL)
                     .textContentType(.URL)
                     .textInputAutocapitalization(.never)

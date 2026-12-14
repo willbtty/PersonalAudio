@@ -159,6 +159,7 @@ struct ShelfSection: View {
                                     ContinueListeningCard(item: item)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("shelf.\(shelf.id).\(item.id)")
                             }
                         } else {
                             ForEach(items) { item in
@@ -167,6 +168,7 @@ struct ShelfSection: View {
                                         .frame(width: 130)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("shelf.\(shelf.id).\(item.id)")
                             }
                         }
                     case .series(let series):

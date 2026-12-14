@@ -73,6 +73,7 @@ struct MiniPlayerView: View {
         .accessibilityAction(named: "Open Now Playing") {
             player.isNowPlayingPresented = true
         }
+        .accessibilityIdentifier("miniPlayer")
     }
 }
 

@@ -41,6 +41,17 @@
                ReferencedContainer = "container:PersonalAudio.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "A1B2C3D4E5F6A7B8C9D0E122"
+               BuildableName = "PersonalAudioUITests.xctest"
+               BlueprintName = "PersonalAudioUITests"
+               ReferencedContainer = "container:PersonalAudio.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

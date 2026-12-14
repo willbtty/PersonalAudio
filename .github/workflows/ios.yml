@@ -63,6 +63,7 @@ jobs:
             -project PersonalAudio.xcodeproj \
             -scheme PersonalAudio \
             -destination "id=${{ steps.sim.outputs.udid }}" \
+            -only-testing:PersonalAudioTests \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "error:|✘|✔|Test .*(passed|failed)|TEST" || true
           grep -q "TEST SUCCEEDED" test.log
@@ -105,3 +106,98 @@ jobs:
           PY
           tail -n 80 build.log 2>/dev/null || true
           tail -n 80 test.log 2>/dev/null || true
+
+  ui-tests:
+    name: end-to-end (mock server)
+    runs-on: macos-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Start mock Audiobookshelf server
+        run: |
+          nohup python3 ci/mock_abs_server.py 13378 > mock-server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:13378/status && break; sleep 1; done
+
+      - name: Pick simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          best = None
+          for runtime, devices in data.items():
+              if "iOS" not in runtime:
+                  continue
+              version = runtime.split("iOS-")[-1].split("-")
+              key = tuple(int(x) for x in version if x.isdigit())
+              for d in devices:
+                  if d["name"].startswith("iPhone") and "Pro" in d["name"] and "Max" not in d["name"] and (best is None or key > best[0]):
+                      best = (key, d["udid"], d["name"], runtime)
+          print(best[1])
+          print(best, file=sys.stderr)
+          ')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b || true
+
+      - name: UI tests
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project PersonalAudio.xcodeproj \
+            -scheme PersonalAudio \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -only-testing:PersonalAudioUITests \
+            -resultBundlePath UITests.xcresult \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest.log | grep -E "error:|Test case|TEST" || true
+          grep -q "TEST SUCCEEDED" uitest.log
+
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p screenshots
+          if [ -d UITests.xcresult ]; then
+            xcrun xcresulttool export attachments --path UITests.xcresult --output-path screenshots || true
+          fi
+          cp mock-server.log screenshots/ || true
+          ls -la screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-test-screenshots
+          path: screenshots
+          retention-days: 7
+
+      - name: Report failures as annotations
+        if: failure()
+        run: |
+          if [ -d UITests.xcresult ]; then
+            xcrun xcresulttool get test-results tests --path UITests.xcresult --format json > ui-results.json || true
+          fi
+          python3 - <<'PY'
+          import json, os
+          lines = []
+          if os.path.exists("ui-results.json"):
+              def walk(node):
+                  if node.get("nodeType") == "Failure Message":
+                      lines.append(node.get("name", "")[:600])
+                  for child in node.get("children", []) or []:
+                      walk(child)
+              try:
+                  for node in json.load(open("ui-results.json")).get("testNodes", []):
+                      walk(node)
+              except Exception as exc:
+                  lines.append(f"could not parse xcresult: {exc}")
+          if os.path.exists("uitest.log"):
+              for line in open("uitest.log", errors="replace"):
+                  if "error:" in line and len(lines) < 60:
+                      lines.append(line.strip()[:400])
+          body = "%0A".join(l.replace("%", "%25") for l in lines) or "no failure details found"
+          print(f"::error title=UI test failures::{body}")
+          PY
