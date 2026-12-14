@@ -37,3 +37,16 @@ struct URLNormalizerTests {
         #expect(API.filterValue(group: "progress", value: "in-progress") == "progress.aW4tcHJvZ3Jlc3M")
     }
 }
+
+struct AddressLabelerTests {
+    @Test func recognizesTailscaleAddresses() {
+        #expect(AddressLabeler.suggestedLabel(for: URL(string: "http://100.101.102.103:13378")!, isPrimary: false) == "Tailscale")
+        #expect(AddressLabeler.suggestedLabel(for: URL(string: "https://nas.tail1234.ts.net")!, isPrimary: false) == "Tailscale")
+    }
+
+    @Test func recognizesHomeNetworkAndPublicAddresses() {
+        #expect(AddressLabeler.suggestedLabel(for: URL(string: "http://192.168.1.20:13378")!, isPrimary: true) == "Home Network")
+        #expect(AddressLabeler.suggestedLabel(for: URL(string: "https://abs.example.com")!, isPrimary: true) == "Primary")
+        #expect(AddressLabeler.suggestedLabel(for: URL(string: "http://100.20.1.1")!, isPrimary: false) == "Backup")
+    }
+}

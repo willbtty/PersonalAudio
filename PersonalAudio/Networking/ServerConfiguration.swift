@@ -117,3 +117,35 @@ nonisolated extension URL {
         return appending(path: trimmed)
     }
 }
+
+/// Suggests friendly names for addresses ("Tailscale", "Home Network").
+nonisolated enum AddressLabeler {
+    static func suggestedLabel(for url: URL, isPrimary: Bool) -> String {
+        let host = (url.host() ?? "").lowercased()
+        if host.hasSuffix(".ts.net") || isTailscaleIP(host) { return "Tailscale" }
+        if isPrivateIP(host) || host.hasSuffix(".local") || !host.contains(".") { return "Home Network" }
+        return isPrimary ? "Primary" : "Backup"
+    }
+
+    /// Tailscale hands out addresses from the 100.64.0.0/10 CGNAT range.
+    static func isTailscaleIP(_ host: String) -> Bool {
+        guard let octets = ipv4Octets(host) else { return false }
+        return octets[0] == 100 && (64...127).contains(octets[1])
+    }
+
+    static func isPrivateIP(_ host: String) -> Bool {
+        guard let octets = ipv4Octets(host) else { return false }
+        switch (octets[0], octets[1]) {
+        case (10, _): return true
+        case (172, 16...31): return true
+        case (192, 168): return true
+        case (127, _): return true
+        default: return false
+        }
+    }
+
+    private static func ipv4Octets(_ host: String) -> [Int]? {
+        guard URLNormalizer.isIPv4(host) else { return nil }
+        return host.split(separator: ".").compactMap { Int($0) }
+    }
+}
