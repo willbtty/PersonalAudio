@@ -32,6 +32,11 @@ final class DownloadManager {
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let delegate = DownloadSessionDelegate()
     @ObservationIgnored private var session: URLSession!
+    /// Fallback used when the background transfer service refuses a download (it reports
+    /// "unknown error" for unsigned/sideloaded builds, for example). Foreground transfers keep
+    /// going while the app is open or playing audio.
+    @ObservationIgnored private var foregroundSession: URLSession!
+    @ObservationIgnored private var preferForegroundSession = false
     @ObservationIgnored private var lastPublishedProgress: [String: Double] = [:]
 
     private static let sessionIdentifier = "com.personalaudio.app.downloads"
@@ -67,6 +72,13 @@ final class DownloadManager {
         configuration.sessionSendsLaunchEvents = true
         configuration.httpMaximumConnectionsPerHost = 2
         session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+        foregroundSession = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
+    }
+
+    private func allTasks() async -> [URLSessionTask] {
+        let background = await session.allTasks
+        let foreground = await foregroundSession.allTasks
+        return background + foreground
     }
 
     // MARK: Queries
@@ -144,7 +156,7 @@ final class DownloadManager {
     }
 
     func cancel(_ itemId: String) async {
-        let tasks = await session.allTasks
+        let tasks = await allTasks()
         for task in tasks where DownloadTaskInfo(encoded: task.taskDescription)?.itemId == itemId {
             task.cancel()
         }
@@ -163,7 +175,7 @@ final class DownloadManager {
     }
 
     func deleteAll() async {
-        let tasks = await session.allTasks
+        let tasks = await allTasks()
         tasks.forEach { $0.cancel() }
         active = [:]
         books = [:]
@@ -175,7 +187,7 @@ final class DownloadManager {
     /// After a relaunch: mark files that finished while we were gone, and re-queue the rest.
     func resumePendingDownloads() async {
         guard !active.isEmpty else { return }
-        let running = Set(await session.allTasks.compactMap { task -> String? in
+        let running = Set(await allTasks().compactMap { task -> String? in
             guard task.state == .running || task.state == .suspended,
                   let info = DownloadTaskInfo(encoded: task.taskDescription) else { return nil }
             return "\(info.itemId)|\(info.trackIndex)"
@@ -196,7 +208,7 @@ final class DownloadManager {
 
     // MARK: Internals
 
-    private func enqueue(itemId: String, trackIndex: Int) async throws {
+    private func enqueue(itemId: String, trackIndex: Int, foreground: Bool = false) async throws {
         guard let download = active[itemId], download.tracks.indices.contains(trackIndex) else { return }
         let track = download.tracks[trackIndex]
         let path: String
@@ -209,7 +221,9 @@ final class DownloadManager {
         }
         var request = try await client.authorizedRequest(path: path)
         request.allowsCellularAccess = settings.allowCellularDownloads
-        let task = session.downloadTask(with: request)
+        let useForeground = foreground || preferForegroundSession
+        let targetSession: URLSession = useForeground ? foregroundSession : session
+        let task = targetSession.downloadTask(with: request)
         task.taskDescription = DownloadTaskInfo(itemId: itemId, trackIndex: trackIndex, fileName: download.fileNames[trackIndex]).encoded
         task.resume()
     }
@@ -246,12 +260,17 @@ final class DownloadManager {
             return
         }
         active[info.itemId]?.retries[info.trackIndex] = attempts + 1
+        // No HTTP status means the transfer itself failed; retry outside the background service.
+        let retryInForeground = status == nil
+        if retryInForeground {
+            preferForegroundSession = true
+        }
         Task {
             if status == 401 {
                 try? await client.refreshTokens()
             }
             do {
-                try await enqueue(itemId: info.itemId, trackIndex: info.trackIndex)
+                try await enqueue(itemId: info.itemId, trackIndex: info.trackIndex, foreground: retryInForeground)
             } catch {
                 active[info.itemId]?.errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 persistActive()

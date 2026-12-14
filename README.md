@@ -113,4 +113,21 @@ every push. The tests cover:
 - the sleep timer
 - the offline sync queue
 
-To run them locally: **Product › Test** (⌘U) in Xcode.
+A second CI job runs **end-to-end UI tests** against a small mock Audiobookshelf server
+(`ci/mock_abs_server.py`, Python standard library only). The main test sets the primary address to a dead
+port and the backup to the mock server, then:
+
+1. signs in, which only works if failover to the backup works
+2. checks that Settings reports the backup address as in use
+3. opens a book and starts streaming
+4. confirms the playback position actually advances
+5. walks through Now Playing, chapters, the mini player and the library, taking screenshots along the way
+
+To run the unit tests locally: **Product › Test** (⌘U) in Xcode. To run the UI tests locally, start the mock
+server first:
+
+```bash
+python3 ci/mock_abs_server.py 13378
+```
+
+Then run the `PersonalAudioUITests` target. The mock server's login is `demo` / `demo`.
