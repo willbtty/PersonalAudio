@@ -99,15 +99,28 @@ final class EndToEndTests: XCTestCase {
         let download = app.buttons["item.download"]
         XCTAssertTrue(download.waitForExistence(timeout: 15))
         download.tap()
-        let done = NSPredicate(format: "label == 'Downloaded'")
-        expectation(for: done, evaluatedWith: download)
-        waitForExpectations(timeout: 90)
-        snapshot("11-downloaded-detail", app)
+        var finished = false
+        for second in 0..<90 {
+            if download.label == "Downloaded" {
+                finished = true
+                break
+            }
+            if second == 8 {
+                snapshot("11-downloading", app)
+            }
+            sleep(1)
+        }
+        snapshot("12-download-result", app)
+        let state = XCTAttachment(string: "download button label: \(download.label)")
+        state.name = "download-state"
+        state.lifetime = .keepAlways
+        add(state)
+        XCTAssertTrue(finished, "Download did not finish; button label: \(download.label)")
 
         app.buttons["Downloads"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Salt and Starlight"].firstMatch.waitForExistence(timeout: 10))
         sleep(1)
-        snapshot("12-downloads", app)
+        snapshot("13-downloads", app)
     }
 
     @MainActor

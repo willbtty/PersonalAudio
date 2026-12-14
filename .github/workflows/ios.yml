@@ -180,6 +180,13 @@ jobs:
             echo "=====END-SCREENSHOT $name====="
           done
           cat screenshots/manifest.json 2>/dev/null || true
+          for f in screenshots/*.txt; do
+            [ -e "$f" ] || continue
+            echo "=====TEXT $(basename "$f")====="
+            head -c 3000 "$f"; echo
+          done
+          echo "=====MOCK SERVER LOG====="
+          tail -n 120 mock-server.log || true
 
       - uses: actions/upload-artifact@v4
         if: always()

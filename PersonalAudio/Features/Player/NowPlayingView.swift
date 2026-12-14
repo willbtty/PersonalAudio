@@ -33,6 +33,7 @@ struct NowPlayingView: View {
         .sheet(isPresented: $showingList) {
             ChaptersBookmarksSheet()
                 .presentationDetents([.medium, .large])
+                .preferredColorScheme(.dark)
         }
         .sensoryFeedback(.success, trigger: bookmarkAdded)
         .onChange(of: player.hasItem) { _, hasItem in
