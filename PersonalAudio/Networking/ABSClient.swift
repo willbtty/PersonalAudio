@@ -114,6 +114,7 @@ final class ABSClient {
     private func currentBaseURL() async throws -> URL? {
         if connection.configuration.isEmpty { throw ABSError.notConfigured }
         if let base = connection.activeBaseURL { return base }
+        if connection.recentlyFoundOffline { throw ABSError.offline }
         return await connection.resolve()?.url
     }
 

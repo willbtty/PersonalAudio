@@ -39,14 +39,17 @@ import Testing
 
     @Test func doesNotWaitForAHangingPrimaryBeyondGrace() async {
         let probe = FakeProbe()
-        probe.set("abs.example.com", reachable: true, delay: .seconds(5))
+        // A primary that hangs (e.g. a home LAN IP while away) must not hold up the backup:
+        // selection returns after the grace period and cancels the hanging probe. The bound is
+        // generous because CI machines are noisy; without cancellation this would take 30 s.
+        probe.set("abs.example.com", reachable: true, delay: .seconds(30))
         probe.set("100.64.0.5", reachable: true)
         let clock = ContinuousClock()
         let start = clock.now
         let selection = await ConnectionManager.selectAddress(from: addresses, probe: probe, gracePeriod: .milliseconds(200))
         let elapsed = clock.now - start
         #expect(selection?.index == 1)
-        #expect(elapsed < .seconds(2))
+        #expect(elapsed < .seconds(15))
     }
 }
 

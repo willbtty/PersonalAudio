@@ -104,6 +104,8 @@ final class ConnectionManager {
     private(set) var addressStatuses: [UUID: AddressStatus] = [:]
     private(set) var serverVersion: String?
     private(set) var lastResolvedAt: Date?
+    /// When the last resolution finished (successfully or not).
+    @ObservationIgnored private(set) var lastResolveAttempt: Date?
 
     var configuration: ServerConfiguration {
         didSet {
@@ -130,6 +132,13 @@ final class ConnectionManager {
     }
 
     var isOffline: Bool { state == .offline }
+
+    /// True right after a failed resolution, so a burst of requests (e.g. a screen of cover
+    /// images) fails fast instead of each re-probing every address.
+    var recentlyFoundOffline: Bool {
+        guard state == .offline, let lastResolveAttempt else { return false }
+        return Date().timeIntervalSince(lastResolveAttempt) < 8
+    }
 
     /// Called whenever the active base URL changes (e.g. the player rebuilds stream URLs).
     @ObservationIgnored var onActiveAddressChange: ((ServerAddress?) -> Void)?
@@ -215,6 +224,7 @@ final class ConnectionManager {
         for (index, result) in results {
             addressStatuses[addresses[index].id] = AddressStatus(result)
         }
+        lastResolveAttempt = Date()
         let chosen = addresses.indices.first { results[$0]?.isReachable == true }
         if let chosen, case .reachable(let version) = results[chosen] {
             apply(address: addresses[chosen], version: version)
@@ -245,6 +255,7 @@ final class ConnectionManager {
         guard addresses == configuration.addresses else {
             return await performResolve()
         }
+        lastResolveAttempt = Date()
         if let selection {
             apply(address: addresses[selection.index], version: selection.serverVersion)
             return addresses[selection.index]
